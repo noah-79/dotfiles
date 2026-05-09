@@ -1,0 +1,419 @@
+;;----------------------------------------------------------------------------------------------------------------
+;; VARIABLES — defpoll & deflisten
+;;----------------------------------------------------------------------------------------------------------------
+
+;; Weather from wttr.in (Antigonish)
+(defpoll weather :interval "120s"
+  "curl -s 'wttr.in/?format=%c+%t'")
+
+;; Audio volumes (input and output)
+(defpoll vol_in :interval "1s"
+  "wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | awk '{print int($NF * 100)}'")
+(defpoll vol_out :interval "1s"
+  "wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($NF * 100)}'")
+
+;; CPU and RAM usage
+(defpoll cpu_usage :interval "1s"
+  "top -bn1 | grep 'Cpu(s)' | awk '{print 100 - $8}'")
+(defpoll ram_usage :interval "1s"
+  "free -m | grep Mem | awk '{print $3/$2 * 100.0}' | awk '{printf \"%.1f\", $1}'")
+
+;; Active window title (truncated to 35 chars)
+(defpoll hovered_window :interval "1s"
+  "hyprctl activewindow | grep 'class:' | sed 's/^.*class: //' | sed 's/^[ \t]*//;s/[ \t]*$//' | cut -c 1-35")
+
+;; Spotify song info
+(deflisten song_title :initial "No Music Playing"
+  "playerctl -p spotify metadata --format '{{title}}' --follow || echo 'No Music Playing'")
+(deflisten song_artist :initial "Unknown Artist"
+  "playerctl -p spotify metadata --format '{{artist}}' --follow || echo 'Unknown Artist'")
+
+;; Time and date for topbar
+(defpoll time_poll :interval "1s" 'date +%I:%M')
+(defpoll date_poll :interval "60s" 'date +%b/%d/%Y')
+
+;; Time and date for large time widget
+(defpoll time_poll_large :interval "1s" 'date +%I:%M:%S')
+(defpoll date_poll_large :interval "60s" 'date +%a," "%d" "%B" "%Y')
+
+;; Available system updates (pacman + yay)
+(defpoll update_count :interval "15m" :initial "0"
+  "expr $(checkupdates | wc -l) + $(yay -Qua | wc -l)")
+
+;; Workspace tracking
+(defpoll active-workspace :interval "0.25s"
+  "hyprctl -j activeworkspace | jq '.id | tostring' | tr -d '\"'")
+(deflisten ws-list :initial "[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]"
+  "hyprctl workspaces -j | jq '[.[].id | tostring] | sort'")
+
+;;wallpaper_toggle variable
+(defvar active-wallpaper "1")
+;;----------------------------------------------------------------------------------------------------------------
+;; TOPBAR WINDOW for main monitor 
+;;----------------------------------------------------------------------------------------------------------------
+
+(defwindow topbar
+  :monitor 1
+  :stacking "bottom"
+  :exclusive true
+  :reserve (struts :distance "00px" :side "top")
+  :windowtype "dock"
+  :wm-ignore false
+  :geometry (geometry
+    :x "0%"
+    :y "0.5%"
+    :width "99%"
+    :height "2.5%"
+    :anchor "top center"
+  )
+  (topbar_layout)
+)
+
+;; Topbar layout — three sections via centerbox
+(defwidget topbar_layout []
+  (box
+    :class "barbackcolored"
+    (centerbox
+      :class "barbackground"
+      :orientation "h"
+      (topbar_left)
+      (topbar_center)
+      (topbar_right)
+    )
+  )
+)
+
+;; Left section — weather, time, active window, spotify
+(defwidget topbar_left []
+  (box
+    :halign "start"
+    :class "bigpillcolored"
+    (box
+      :halign "start"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (weather_widget)
+      (sep)
+      (time_topbar)
+      (sep) 
+      (spotify_widget)
+      (sep)
+      (active_wsclient)
+      (sep)
+    )
+  )
+)
+
+;; Center section — workspace dots
+(defwidget topbar_center []
+  (box
+    :class "bigpillcolored"
+    :halign "center"
+    (box
+      :halign "center"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (workspace-dots)
+    )
+  )
+)
+
+;; Right section — CPU/RAM, volume, updates, power
+(defwidget topbar_right []
+  (box
+    :class "bigpillcolored"
+    :halign "end"
+    (box
+      :halign "end"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (sep)
+      (CPU_RAM_widget)
+      (sep)
+      (vol_widget)
+      (sep)
+      (wallpaper_toggle)
+      (sep)
+      (updates)
+      (sep)
+      (power_widget)
+    )
+  )
+)
+;;----------------------------------------------------------------------------------------------------------------
+;; TOPBAR WINDOW for second monitor 
+;;----------------------------------------------------------------------------------------------------------------
+
+(defwindow topbar2
+  :monitor 0
+  :stacking "bottom"
+  :exclusive true
+  :reserve (struts :distance "0px" :side "top")
+  :windowtype "dock"
+  :wm-ignore false
+  :geometry (geometry
+    :x "0%"
+    :y "0.5%"
+    :width "99%"
+    :height "2.5%"
+    :anchor "top center"
+  )
+  (topbar_layout2)
+)
+
+;; Topbar layout — three sections via centerbox
+(defwidget topbar_layout2 []
+  (box
+    :class "barbackcolored"
+    (centerbox
+      :class "barbackground"
+      :orientation "h"
+      (topbar_left2)
+      (topbar_center2)
+      (topbar_right2)
+    )
+  )
+)
+
+;; Left section — weather, time, active window, spotify
+(defwidget topbar_left2 []
+  (box
+    :halign "start"
+    :class "bigpillcolored"
+    (box
+      :halign "start"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (weather_widget)
+      (sep)
+      (time_topbar)
+      (sep) 
+   
+    )
+  )
+)
+
+;; Center section — workspace dots
+(defwidget topbar_center2 []
+  (box
+    :class "bigpillcolored"
+    :halign "center"
+    (box
+      :halign "center"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (workspace-dots)
+    )
+  )
+)
+
+;; Right section — CPU/RAM, volume, updates, power
+(defwidget topbar_right2 []
+  (box
+    :class "bigpillcolored"
+    :halign "end"
+    (box
+      :halign "end"
+      :space-evenly false
+      :spacing 15
+      :class "bigpill"
+      (sep)
+      (CPU_RAM_widget)
+      (sep)
+      (vol_widget)  
+      (sep)
+      (power_widget)
+    )
+  )
+)
+
+;;----------------------------------------------------------------------------------------------------------------
+;; BOTTOM LEFT TIME WINDOW
+;;----------------------------------------------------------------------------------------------------------------
+
+(defwindow time_widget
+  :monitor 1
+  :stacking "bottom"
+  :exclusive true
+  :windowtype "normal"
+  :wm-ignore false
+  :geometry (geometry
+    :x "5%"
+    :y "0%"
+    :width "25%"
+    :height "25%"
+    :anchor "bottom left"
+  )
+  (time_box)
+)
+
+;;----------------------------------------------------------------------------------------------------------------
+;; WIDGETS
+;;----------------------------------------------------------------------------------------------------------------
+
+;; Workspace dot switcher
+(defwidget workspace-dots []
+  (box :class "ws-dots" :spacing 8 :orientation "h" :halign "start"
+    (for ws in ws-list
+      (eventbox
+        :cursor "pointer"
+        :onclick "hyprctl dispatch workspace ${ws}"
+        (box
+          :class {ws == active-workspace ? "dot active" : "dot"}
+          :halign "center"
+          :valign "center"
+          :width 10
+          :height 10
+        )
+      )
+    )
+  )
+)
+
+;; Weather display
+(defwidget weather_widget []
+  (box :class "pill" :spacing 4
+    (label :class "text" :text weather)
+  )
+)
+
+;; Time and date display
+(defwidget time_topbar []
+  (box :class "pill"
+    (label :class "text" :text time_poll)
+    (label :class "text" :text date_poll)
+  )
+)
+
+;; Active window title
+(defwidget active_wsclient []
+  (box :class "pill"
+    (label :class "text" :text hovered_window)
+  )
+)
+
+;; Spotify now playing — click to open spotify
+(defwidget spotify_widget []
+  (eventbox
+    :cursor "pointer"
+    :onclick "spotify &"
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 4
+      (label :class "updates-icon" :text "")
+      (label :class "text" :text song_title)
+      (label :class "text" :text "-")
+      (label :class "text" :text song_artist)
+    )
+  )
+)
+
+;; CPU and RAM usage — click to open system monitor
+(defwidget CPU_RAM_widget []
+  (eventbox
+    :cursor "pointer"
+    :onclick "gnome-system-monitor &"
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 2
+      (label :class "updates-icon" :text "")
+      (label :class "updates-text" :text "${cpu_usage}")
+      (label :class "updates-text" :text "% ")
+      (label :class "updates-icon" :text "")
+      (label :class "updates-text" :text "${ram_usage}")
+      (label :class "updates-text" :text "%")
+    )
+  )
+)
+
+;; Volume (output and input) — click to open pavucontrol
+(defwidget vol_widget []
+  (eventbox
+    :cursor "pointer"
+    :onclick "/usr/bin/pavucontrol &"
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 2
+      (label :class "updates-icon" :text "")
+      (label :class "updates-text" :text "${vol_out}")
+      (label :class "updates-text" :text "% ")
+      (label :class "mic-icon" :text "")
+      (label :class "updates-text" :text "${vol_in}")
+      (label :class "updates-text" :text "%")
+    )
+  )
+)
+
+;; Available updates — click to open kitty with yay
+(defwidget updates []
+  (eventbox
+    :cursor "pointer"
+    :onclick "kitty yay &"
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 8
+      (label :class "updates-icon" :text "󰏕")
+      (label :class "updates-text" :text "${update_count}")
+    )
+  )
+)
+
+;; Power/logout menu — click to open wlogout
+(defwidget power_widget []
+  (eventbox
+    :cursor "pointer"
+    :onclick "wlogout &"
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 2
+      (label :class "updates-icon" :text "󰍃")
+    )
+  )
+)
+
+;; Large time + date for bottom left background decoration
+(defwidget time_box []
+  (box
+    :orientation "v"
+    :space-evenly false
+    :spacing 15
+    (label :class "time-box" :text time_poll_large)
+    (label :class "date-text" :text date_poll_large)
+  )
+)
+;toggles betwenn two wallpaper selections
+(defwidget wallpaper_toggle []
+  (eventbox
+    :cursor "pointer"
+    :onclick {active-wallpaper == "1" ?
+      "hyprctl hyprpaper wallpaper 'DP-3,/home/noahw79/Pictures/Wallpapers/wp_2a.jpg' && hyprctl hyprpaper wallpaper 'DP-1,/home/noahw79/Pictures/Wallpapers/wp_2b.jpg' && eww update active-wallpaper=2" :
+      "hyprctl hyprpaper wallpaper 'DP-3,/home/noahw79/Pictures/Wallpapers/wp_1a.jpg' && hyprctl hyprpaper wallpaper 'DP-1,/home/noahw79/Pictures/Wallpapers/wp_1b.jpg' && eww update active-wallpaper=1"}
+    (box
+      :class "pill"
+      :orientation "h"
+      :space-evenly false
+      :spacing 2
+      (label :class "updates-icon" :text "󰸉")
+    )
+  )
+)
+;;the seperator lines in topbar
+(defwidget sep []
+  (box :class "sep")
+)
+
